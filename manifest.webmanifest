@@ -1,0 +1,15 @@
+{
+  "name": "ポルカ｜Neero 出退勤",
+  "short_name": "Polka",
+  "description": "Neero事務所の出退勤タイムレコーダー",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#fff8f1",
+  "theme_color": "#fff8f1",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

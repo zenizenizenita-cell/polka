@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#fff8f1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>ポルカ｜Neero 出退勤</title>
 <style>
   /* 古いAndroidブラウザでも崩れないよう、グリッド・CSS変数・可変値は使わない素朴なCSS */
@@ -407,12 +410,25 @@
   var KEY = (function () {
     // URLSearchParamsが無い古い端末でも動く素朴なパース
     var q = String(window.location.search || '').replace(/^\?/, '').split('&');
+    var fromUrl = '';
     for (var i = 0; i < q.length; i++) {
       var kv = q[i].split('=');
-      if (kv[0] === 'k') return decodeURIComponent(kv[1] || '');
+      if (kv[0] === 'k') { fromUrl = decodeURIComponent(kv[1] || ''); break; }
     }
-    return '';
+    // 全画面アプリ起動（standalone）だとURLに ?k= が付かないため、
+    // 一度URLで受け取ったら端末内に控えて以後はそこから読む
+    try {
+      if (fromUrl) { localStorage.setItem('polka_k', fromUrl); return fromUrl; }
+      return localStorage.getItem('polka_k') || '';
+    } catch (e) {
+      return fromUrl;
+    }
   })();
+
+  // 全画面アプリ用の最小サービスワーカー（キャッシュはしない）
+  if ('serviceWorker' in navigator) {
+    try { navigator.serviceWorker.register('sw.js'); } catch (e) {}
+  }
 
   var selectedStaff = null;
   var overlayTimer = null;
