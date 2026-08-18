@@ -334,7 +334,7 @@
 
     <!-- 左ブロック：カメラ枠＋時計 -->
     <div class="left-block">
-      <div class="app-title">Neero <span class="accent">出退勤</span><span class="polka-tag">ポルカ</span></div>
+      <div class="app-title">Neero <span class="accent">出退勤</span><span class="polka-tag" id="polkaTag" title="タップで全画面">ポルカ</span></div>
       <div class="cam-frame">
         <!-- カメラが使える端末：ライブビュー（鏡） -->
         <video id="cam" autoplay playsinline muted></video>
@@ -429,6 +429,26 @@
   if ('serviceWorker' in navigator) {
     try { navigator.serviceWorker.register('sw.js'); } catch (e) {}
   }
+
+  // 「ポルカ」バッジのタップで全画面のオン/オフ（タブレット運用用。
+  //  アプリ化が効かない端末でもこれでアドレスバーを消せる）
+  (function () {
+    var tag = document.getElementById('polkaTag');
+    if (!tag) return;
+    tag.style.cursor = 'pointer';
+    tag.addEventListener('click', function () {
+      var d = document;
+      var el = d.documentElement;
+      var isFs = d.fullscreenElement || d.webkitFullscreenElement;
+      try {
+        if (isFs) {
+          (d.exitFullscreen || d.webkitExitFullscreen || function(){}).call(d);
+        } else {
+          (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el);
+        }
+      } catch (e) {}
+    });
+  })();
 
   var selectedStaff = null;
   var overlayTimer = null;
