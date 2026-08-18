@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>ポルカ｜Neero 出退勤</title>
+<style>
+  /* 古いAndroidブラウザでも崩れないよう、グリッド・CSS変数・可変値は使わない素朴なCSS */
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { height: 100%; }
+  body {
+    font-family: "Nunito", "Quicksand", -apple-system, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+    font-weight: 700;
+    background-color: #fff8f1;
+    color: #1f2937;
+    padding: 14px 16px 40px;
+    min-height: 100%;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* ===== 2ブロックレイアウト（横持ち：左右／縦持ち・小画面：縦積み） ===== */
+  .layout {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    margin: 0 -8px;
+  }
+  .left-block {
+    -webkit-flex: 4 1 320px;
+    flex: 4 1 320px;
+    padding: 0 8px;
+    min-width: 280px;
+  }
+  .right-block {
+    -webkit-flex: 5 1 340px;
+    flex: 5 1 340px;
+    padding: 0 8px;
+    min-width: 280px;
+  }
+
+  /* ===== 左：カメラ枠＋時計 ===== */
+  .app-title {
+    text-align: center;
+    font-size: 20px;
+    font-weight: 900;
+    margin-bottom: 8px;
+  }
+  .app-title .accent { color: #ff6b6b; }
+
+  .cam-frame {
+    position: relative;
+    width: 100%;
+    padding-top: 75%; /* 4:3 の枠 */
+    background: #ffffff;
+    border: 3px solid #1f2937;
+    border-radius: 20px;
+    box-shadow: 5px 5px 0 #1f2937;
+    overflow: hidden;
+  }
+  .cam-frame video,
+  .cam-frame img.snap,
+  .cam-frame .placeholder {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+  }
+  .cam-frame video {
+    object-fit: cover;
+    -webkit-transform: scaleX(-1); /* 鏡のイメージ */
+    transform: scaleX(-1);
+    display: none;
+  }
+  .cam-frame img.snap {
+    object-fit: cover;
+    display: none;
+    -webkit-transform: scaleX(-1);
+    transform: scaleX(-1);
+  }
+  .snap-badge {
+    position: absolute;
+    top: 10px; left: 10px;
+    display: none;
+    background: #ffd93d;
+    border: 2px solid #1f2937;
+    border-radius: 999px;
+    font-size: 14px; font-weight: 900;
+    padding: 3px 12px;
+    z-index: 3;
+  }
+  .cam-flash {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: #ffffff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .cam-frame .placeholder {
+    text-align: center;
+    background: #fffdf7;
+  }
+  .placeholder .ph-note {
+    font-size: 13px;
+    color: #8b93a2;
+    margin-top: 6px;
+  }
+
+  .clock-time {
+    text-align: center;
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1.15;
+    letter-spacing: 2px;
+    margin-top: 10px;
+  }
+  .clock-time .sec { font-size: 30px; color: #9aa5b5; }
+  .clock-date-wrap { text-align: center; margin-top: 2px; }
+  .clock-date {
+    display: inline-block;
+    font-size: 16px;
+    font-weight: 700;
+    background: #ffd93d;
+    padding: 3px 16px;
+    border-radius: 999px;
+    border: 2px solid #1f2937;
+  }
+
+  /* ===== 右：スタッフ横長バー（縦積み） ===== */
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .guide { text-align: center; margin: 6px 0 12px; }
+  .guide span {
+    display: inline-block;
+    font-size: 18px;
+    font-weight: 900;
+    background: #ffffff;
+    border: 2px solid #1f2937;
+    border-radius: 999px;
+    padding: 5px 20px;
+    box-shadow: 3px 3px 0 #1f2937;
+  }
+  .staff-bar {
+    display: block;
+    width: 100%;
+    font-family: inherit;
+    font-size: 30px;
+    font-weight: 900;
+    color: #1f2937;
+    background: #ffffff;
+    border: 3px solid #1f2937;
+    border-radius: 16px;
+    box-shadow: 4px 4px 0 #1f2937;
+    cursor: pointer;
+    padding: 20px 10px;
+    margin-bottom: 14px;
+    text-align: center;
+  }
+  .staff-bar:active { background: #fff4cc; box-shadow: 1px 1px 0 #1f2937; }
+
+  /* ===== 右：打刻ペイン ===== */
+  .who { text-align: center; margin: 6px 0 14px; }
+  .who span {
+    display: inline-block;
+    background: #a78bfa;
+    color: #ffffff;
+    font-size: 28px;
+    font-weight: 900;
+    border: 3px solid #1f2937;
+    border-radius: 999px;
+    padding: 6px 28px;
+    box-shadow: 4px 4px 0 #1f2937;
+  }
+  .punch-btn {
+    display: block;
+    width: 100%;
+    min-height: 130px;
+    font-family: inherit;
+    border: 3px solid #1f2937;
+    border-radius: 20px;
+    color: #ffffff;
+    cursor: pointer;
+    box-shadow: 6px 6px 0 #1f2937;
+    text-align: center;
+    padding: 18px 6px;
+    margin-bottom: 16px;
+  }
+  .punch-btn:active { box-shadow: 1px 1px 0 #1f2937; }
+  .punch-btn .jp { display: block; font-size: 42px; font-weight: 900; letter-spacing: 8px; }
+  .punch-btn .en {
+    display: inline-block;
+    font-size: 14px; font-weight: 900; letter-spacing: 4px;
+    margin-top: 8px;
+    background: rgba(255,255,255,.25);
+    padding: 2px 16px; border-radius: 999px;
+  }
+  .p-in  { background: #14b8a6; }
+  .p-in:active  { background: #0d9488; }
+  .p-out { background: #ff6b6b; }
+  .p-out:active { background: #ee5a5a; }
+
+  .punch-footer {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    -webkit-align-items: center;
+    align-items: center;
+  }
+  .back-btn {
+    font-family: inherit;
+    font-size: 17px; font-weight: 900;
+    color: #1f2937; background: #ffffff;
+    border: 2px solid #1f2937; border-radius: 999px;
+    box-shadow: 3px 3px 0 #1f2937;
+    padding: 10px 18px; cursor: pointer;
+    margin: 4px 0;
+  }
+  .back-btn:active { box-shadow: 1px 1px 0 #1f2937; }
+  .photo-btn {
+    font-family: inherit;
+    font-size: 15px; font-weight: 700;
+    color: #1f2937; background: #ffffff;
+    border: 2px solid #1f2937; border-radius: 999px;
+    box-shadow: 2px 2px 0 #1f2937;
+    padding: 8px 14px; cursor: pointer;
+    margin: 4px 6px;
+    display: none;
+  }
+  .photo-btn.attached { background: #d1fae5; }
+  .cancel-btn {
+    font-family: inherit;
+    font-size: 12px; font-weight: 700;
+    color: #8b93a2; background: none;
+    border: 1px solid #cfd6e0; border-radius: 999px;
+    padding: 7px 12px; cursor: pointer;
+    margin: 4px 0;
+  }
+
+  /* ===== 完了フィードバック ===== */
+  #overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100;
+    display: none;
+    text-align: center;
+  }
+  .ov-card {
+    background: #ffffff;
+    border: 4px solid #1f2937;
+    border-radius: 24px;
+    box-shadow: 8px 8px 0 #1f2937;
+    display: inline-block;
+    padding: 26px 40px;
+    margin-top: 10vh;
+    max-width: 90%;
+  }
+  #ovCheck { font-size: 54px; line-height: 1.1; }
+  #ovName { font-size: 30px; font-weight: 900; margin-top: 8px; }
+  #ovType {
+    display: inline-block;
+    font-size: 50px; font-weight: 900; letter-spacing: 8px;
+    color: #ffffff;
+    border: 3px solid #1f2937;
+    border-radius: 18px;
+    box-shadow: 4px 4px 0 #1f2937;
+    padding: 2px 30px;
+    margin-top: 12px;
+  }
+  #ovTime { font-size: 48px; font-weight: 900; margin-top: 12px; }
+  #ovMsg { font-size: 17px; font-weight: 700; margin-top: 12px; color: #6b7280; }
+
+  /* ===== 通信中・通知 ===== */
+  #spinner {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 90; display: none;
+    background: rgba(255, 248, 241, .7);
+    text-align: center;
+  }
+  #spinner div {
+    display: inline-block;
+    font-size: 22px; font-weight: 900;
+    background: #ffffff; border: 3px solid #1f2937; border-radius: 999px;
+    box-shadow: 4px 4px 0 #1f2937;
+    padding: 12px 28px;
+    margin-top: 30vh;
+  }
+  #toast {
+    position: fixed; bottom: 24px; left: 8%; right: 8%;
+    background: #1f2937; color: #ffffff; padding: 12px 20px; border-radius: 999px;
+    font-size: 16px; font-weight: 700; display: none; z-index: 110;
+    text-align: center;
+  }
+  #camStatus {
+    position: fixed; bottom: 4px; right: 10px;
+    font-size: 11px; color: #b9ab97; z-index: 5;
+  }
+
+  /* 縦持ち・小さい画面：カメラ枠＋時計を上、名前バーを下に縦積み */
+  @media (max-width: 900px) {
+    .left-block, .right-block {
+      -webkit-flex: 1 1 100%;
+      flex: 1 1 100%;
+    }
+    .cam-frame {
+      max-width: 420px;
+      margin: 0 auto;
+      padding-top: 0;
+      height: 300px;
+    }
+    .clock-time { font-size: 56px; }
+    .right-block { margin-top: 14px; }
+  }
+  @media (max-width: 480px) {
+    .clock-time { font-size: 46px; }
+    .staff-bar { font-size: 24px; padding: 16px 8px; }
+    .punch-btn { min-height: 104px; }
+    .punch-btn .jp { font-size: 34px; }
+  }
+  .polka-tag {
+    display: inline-block; margin-left: 10px; padding: 2px 14px;
+    border: 3px solid #1f2937; border-radius: 999px;
+    background: #ffe066; color: #1f2937;
+    font-size: 0.55em; font-weight: bold; vertical-align: middle;
+    box-shadow: 3px 3px 0 #1f2937;
+  }
+</style>
+</head>
+<body>
+  <div class="layout">
+
+    <!-- 左ブロック：カメラ枠＋時計 -->
+    <div class="left-block">
+      <div class="app-title">Neero <span class="accent">出退勤</span><span class="polka-tag">ポルカ</span></div>
+      <div class="cam-frame">
+        <!-- カメラが使える端末：ライブビュー（鏡） -->
+        <video id="cam" autoplay playsinline muted></video>
+        <!-- 打刻した瞬間の静止画 -->
+        <img class="snap" id="snap" alt="">
+        <div class="snap-badge" id="snapBadge">📸 撮影しました</div>
+        <div class="cam-flash" id="camFlash"></div>
+        <!-- カメラが使えない端末：アナログ文字盤のプレースホルダ -->
+        <div class="placeholder" id="camPlaceholder">
+          <svg id="anaClock" viewBox="0 0 100 100" style="width:62%;height:78%;margin-top:2%;">
+            <circle cx="50" cy="50" r="46" fill="#ffffff" stroke="#1f2937" stroke-width="4"/>
+            <g id="ticks" stroke="#1f2937" stroke-width="2"></g>
+            <line id="handH" x1="50" y1="50" x2="50" y2="28" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
+            <line id="handM" x1="50" y1="50" x2="50" y2="16" stroke="#14b8a6" stroke-width="3.5" stroke-linecap="round"/>
+            <line id="handS" x1="50" y1="54" x2="50" y2="13" stroke="#ff6b6b" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="50" cy="50" r="3.5" fill="#1f2937"/>
+          </svg>
+          <div class="ph-note" id="phNote">写真なし</div>
+        </div>
+      </div>
+      <div class="clock-time"><span id="hdrHM">--:--</span><span class="sec" id="hdrSec">:--</span></div>
+      <div class="clock-date-wrap"><span class="clock-date" id="hdrDate">--</span></div>
+    </div>
+
+    <!-- 右ブロック：スタッフ名バー／打刻ボタン -->
+    <div class="right-block">
+
+      <div class="pane active" id="paneStaff">
+        <div class="guide" id="staffGuide" style="display:none;"><span>👇 名前を押してください</span></div>
+        <div id="staffList"></div>
+      </div>
+
+      <div class="pane" id="panePunch">
+        <div class="who"><span id="selName"></span></div>
+        <button class="punch-btn p-in" onclick="punch('出勤')">
+          <span class="jp">出 勤</span><span class="en">IN</span>
+        </button>
+        <button class="punch-btn p-out" onclick="punch('退勤')">
+          <span class="jp">退 勤</span><span class="en">OUT</span>
+        </button>
+        <div class="punch-footer">
+          <button class="back-btn" onclick="backToStaff()">← 名前選択にもどる</button>
+          <button class="photo-btn" id="photoBtn" onclick="pickPhoto()">📷 写真をつける</button>
+          <button class="cancel-btn" onclick="cancelLast()">直前の打刻を取り消す</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="ov-card">
+      <div id="ovCheck">🎉</div>
+      <div id="ovName"></div>
+      <div><span id="ovType"></span></div>
+      <div id="ovTime"></div>
+      <div id="ovMsg">記録しました。おつかれさまです！</div>
+    </div>
+  </div>
+
+  <div id="spinner"><div>記録しています…</div></div>
+  <div id="toast"></div>
+
+  <canvas id="camCanvas" style="display:none;"></canvas>
+  <!-- 端末標準カメラを起動するファイル入力（手動撮影） -->
+  <input type="file" id="fileCam" accept="image/*" capture="user" style="display:none;">
+  <div id="camStatus">カメラ: 確認中</div>
+
+<script>
+  // ===== 記録先（GAS WebApp）と合言葉 =====
+  // 合言葉はURLの ?k= で受け取る。ページには埋め込まない。
+  var GAS_URL = 'https://script.google.com/macros/s/AKfycbyZ4x_Q-XDFYf7ZZtm7T5_i6vF5uWxxRZcQnjZDbregIOBHeQGmnARQN1R8DdV7xbnm/exec';
+  var KEY = (function () {
+    // URLSearchParamsが無い古い端末でも動く素朴なパース
+    var q = String(window.location.search || '').replace(/^\?/, '').split('&');
+    for (var i = 0; i < q.length; i++) {
+      var kv = q[i].split('=');
+      if (kv[0] === 'k') return decodeURIComponent(kv[1] || '');
+    }
+    return '';
+  })();
+
+  var selectedStaff = null;
+  var overlayTimer = null;
+  var snapTimer = null;
+  var pendingPhoto = null;   // 手動撮影した写真（次の打刻に添付）
+
+  var TYPE_STYLE = {
+    '出勤': { color: '#14b8a6', icon: '🌞' },
+    '退勤': { color: '#ff6b6b', icon: '🌙' }
+  };
+
+  // ===== GASとの通信（POST fetch → XHR → JSONP GET の3段フォールバック） =====
+  var jsonpSeq = 0;
+
+  function jsonpCall(params, onOk, onErr) {
+    var cbName = 'polkaCb' + (++jsonpSeq);
+    var done = false;
+    var qs = [];
+    for (var key in params) {
+      if (params.hasOwnProperty(key) && params[key] != null) {
+        qs.push(encodeURIComponent(key) + '=' + encodeURIComponent(params[key]));
+      }
+    }
+    qs.push('callback=' + cbName);
+    var s = document.createElement('script');
+    function cleanup() {
+      done = true;
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      if (s.parentNode) s.parentNode.removeChild(s);
+    }
+    window[cbName] = function (res) { if (done) return; cleanup(); onOk(res); };
+    s.onerror = function () { if (done) return; cleanup(); onErr(); };
+    setTimeout(function () { if (done) return; cleanup(); onErr(); }, 20000);
+    s.src = GAS_URL + '?' + qs.join('&');
+    document.body.appendChild(s);
+  }
+
+  /**
+   * payload: {action, staff, type, photo...}（kは自動付与）
+   * JSONPフォールバック時は写真は送れないので落とす（打刻優先）
+   */
+  function apiCall(payload, onOk, onErr) {
+    payload.k = KEY;
+    var body = JSON.stringify(payload);
+    var settled = false;
+    function ok(res) { if (settled) return; settled = true; onOk(res); }
+    function fallback() {
+      if (settled) return;
+      var params = { api: payload.action, k: KEY };
+      if (payload.staff) params.staff = payload.staff;
+      if (payload.type) params.type = payload.type;
+      jsonpCall(params,
+        function (res) { ok(res); },
+        function () { if (!settled) { settled = true; onErr(); } });
+    }
+    if (window.fetch) {
+      fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: body,
+        redirect: 'follow'
+      }).then(function (r) { return r.json(); })
+        .then(function (res) { ok(res); })
+        ['catch'](function () { fallback(); });
+    } else if (window.XMLHttpRequest) {
+      try {
+        var x = new XMLHttpRequest();
+        x.open('POST', GAS_URL, true);
+        x.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+        x.onreadystatechange = function () {
+          if (x.readyState !== 4) return;
+          if (x.status >= 200 && x.status < 400) {
+            try { ok(JSON.parse(x.responseText)); return; } catch (e) {}
+          }
+          fallback();
+        };
+        x.send(body);
+      } catch (e) { fallback(); }
+    } else {
+      fallback();
+    }
+  }
+
+  // ===== 時計（デジタル＋プレースホルダのアナログ文字盤） =====
+  // アナログ文字盤の目盛りを描く
+  (function () {
+    var g = document.getElementById('ticks');
+    var html = '';
+    for (var i = 0; i < 12; i++) {
+      var a = i * 30 * Math.PI / 180;
+      var x1 = 50 + Math.sin(a) * 40, y1 = 50 - Math.cos(a) * 40;
+      var x2 = 50 + Math.sin(a) * 44, y2 = 50 - Math.cos(a) * 44;
+      html += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+    }
+    g.innerHTML = html;
+  })();
+
+  function tick() {
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    document.getElementById('hdrHM').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    document.getElementById('hdrSec').textContent = ':' + pad(d.getSeconds());
+    var days = ['日', '月', '火', '水', '木', '金', '土'];
+    document.getElementById('hdrDate').textContent =
+      d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + days[d.getDay()] + '）';
+    // アナログ針
+    var h = d.getHours() % 12, m = d.getMinutes(), s = d.getSeconds();
+    setHand('handH', (h + m / 60) * 30);
+    setHand('handM', (m + s / 60) * 6);
+    setHand('handS', s * 6);
+  }
+  function setHand(id, deg) {
+    var el = document.getElementById(id);
+    if (el) el.setAttribute('transform', 'rotate(' + deg + ' 50 50)');
+  }
+  setInterval(tick, 500); tick();
+
+  // ===== スタッフバー（GASから合言葉つきで取得して縦積み表示） =====
+  function renderStaff(names) {
+    var list = document.getElementById('staffList');
+    list.innerHTML = '';
+    for (var i = 0; i < names.length; i++) {
+      (function (name) {
+        var b = document.createElement('button');
+        b.className = 'staff-bar';
+        b.textContent = name;
+        b.onclick = function () { selectStaff(name); };
+        list.appendChild(b);
+      })(names[i]);
+    }
+    document.getElementById('staffGuide').style.display = names.length ? 'block' : 'none';
+  }
+
+  function loadStaff() {
+    if (!KEY) return; // 合言葉なし＝時計だけの画面
+    apiCall({ action: 'staff' }, function (res) {
+      if (res && res.ok && res.staff) {
+        renderStaff(res.staff);
+      }
+      // 合言葉不一致（unauthorized）は何も表示しない＝時計だけ
+    }, function () {
+      // 通信失敗は少し待って再試行（開きっぱなし運用のため）
+      setTimeout(loadStaff, 15000);
+    });
+  }
+  loadStaff();
+
+  function selectStaff(name) {
+    selectedStaff = name;
+    document.getElementById('selName').textContent = name + ' さん';
+    clearPendingPhoto();
+    showPane('panePunch');
+  }
+  function backToStaff() {
+    selectedStaff = null;
+    clearPendingPhoto();
+    showPane('paneStaff');
+  }
+  function showPane(id) {
+    var panes = document.querySelectorAll('.pane');
+    for (var i = 0; i < panes.length; i++) panes[i].className = 'pane';
+    document.getElementById(id).className = 'pane active';
+    window.scrollTo(0, 0);
+  }
+
+  // ===== カメラ（3段構えのベストエフォート） =====
+  // 段1: ライブビュー＋自動撮影（使える端末のみ）
+  // 段2: 使えなければ枠はアナログ文字盤・打刻優先で写真スキップ
+  // 段3: 📷ボタンで端末標準カメラを起動して手動添付
+  var camReady = false;
+  var st = document.getElementById('camStatus');
+
+  function initCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      cameraUnavailable();
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false })
+      .then(function (stream) {
+        var v = document.getElementById('cam');
+        v.srcObject = stream;
+        camReady = true;
+        v.style.display = 'block';
+        document.getElementById('camPlaceholder').style.display = 'none';
+        st.textContent = 'カメラ: 自動撮影ON';
+      })
+      .catch(function () {
+        cameraUnavailable();
+      });
+  }
+  function cameraUnavailable() {
+    camReady = false;
+    document.getElementById('cam').style.display = 'none';
+    document.getElementById('camPlaceholder').style.display = 'block';
+    st.textContent = '写真なし（📷で手動撮影可）';
+    var pb = document.getElementById('photoBtn');
+    if (pb) pb.style.display = 'inline-block';
+  }
+  initCamera();
+
+  function capturePhoto() {
+    if (!camReady) return null;
+    try {
+      var v = document.getElementById('cam');
+      if (!v.videoWidth) return null;
+      var c = document.getElementById('camCanvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      return c.toDataURL('image/jpeg', 0.7);
+    } catch (e) { return null; }
+  }
+
+  // 打刻の瞬間：枠を光らせて静止画を数秒表示 → ライブビューに戻す
+  function showSnap(dataUrl) {
+    if (!dataUrl) return;
+    var snap = document.getElementById('snap');
+    var badge = document.getElementById('snapBadge');
+    var flash = document.getElementById('camFlash');
+    snap.src = dataUrl;
+    snap.style.display = 'block';
+    badge.style.display = 'block';
+    flash.style.opacity = '0.9';
+    setTimeout(function () { flash.style.opacity = '0'; }, 120);
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(function () {
+      snap.style.display = 'none';
+      badge.style.display = 'none';
+    }, 3200);
+  }
+
+  // 段3: 端末標準カメラで撮影 → 縮小して添付待ちにする
+  var fileCam = document.getElementById('fileCam');
+  function pickPhoto() {
+    fileCam.click();
+  }
+  fileCam.onchange = function () {
+    var f = fileCam.files && fileCam.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.getElementById('camCanvas');
+          var maxW = 640;
+          var scale = img.width > maxW ? maxW / img.width : 1;
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          pendingPhoto = c.toDataURL('image/jpeg', 0.7);
+          var pb = document.getElementById('photoBtn');
+          pb.textContent = '📷 写真つき（撮り直す）';
+          pb.className = 'photo-btn attached';
+          pb.style.display = 'inline-block';
+        } catch (e) { pendingPhoto = null; }
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
+    fileCam.value = '';
+  };
+  function clearPendingPhoto() {
+    pendingPhoto = null;
+    var pb = document.getElementById('photoBtn');
+    if (pb) {
+      pb.textContent = '📷 写真をつける';
+      pb.className = 'photo-btn';
+      if (!camReady) pb.style.display = 'inline-block';
+    }
+  }
+
+  // ===== 打刻（写真が無くても必ず通す） =====
+  function punch(type) {
+    if (!selectedStaff) return;
+    busy(true);
+    var photo = null;
+    try { photo = pendingPhoto || capturePhoto(); } catch (e) { photo = null; }
+    apiCall({ action: 'punch', staff: selectedStaff, type: type, photo: photo },
+      function (res) {
+        busy(false);
+        if (res && res.ok) {
+          showSnap(photo);
+          clearPendingPhoto();
+          showOverlay(type, res.staff, res.time);
+        } else {
+          toast(res && res.message ? res.message : 'エラーが発生しました');
+        }
+      },
+      function () {
+        busy(false);
+        toast('通信エラー：もう一度押してください');
+      });
+  }
+
+  function cancelLast() {
+    if (!selectedStaff) return;
+    if (!confirm(selectedStaff + ' さんの直前の打刻を取り消しますか？')) return;
+    busy(true);
+    apiCall({ action: 'cancel', staff: selectedStaff },
+      function (res) {
+        busy(false);
+        toast(res && res.message ? res.message : 'エラー');
+        if (res && res.ok) backToStaff();
+      },
+      function () {
+        busy(false);
+        toast('通信エラー：もう一度押してください');
+      });
+  }
+
+  function showOverlay(type, staff, time) {
+    var stl = TYPE_STYLE[type];
+    var ov = document.getElementById('overlay');
+    ov.style.background = stl.color;
+    document.getElementById('ovCheck').textContent = stl.icon;
+    document.getElementById('ovName').textContent = staff + ' さん';
+    var t = document.getElementById('ovType');
+    t.textContent = type;
+    t.style.background = stl.color;
+    document.getElementById('ovTime').textContent = time;
+    ov.style.display = 'block';
+    clearTimeout(overlayTimer);
+    overlayTimer = setTimeout(closeOverlay, 3000);
+    ov.onclick = closeOverlay;
+  }
+  function closeOverlay() {
+    clearTimeout(overlayTimer);
+    document.getElementById('overlay').style.display = 'none';
+    backToStaff();
+  }
+
+  function busy(on) {
+    document.getElementById('spinner').style.display = on ? 'block' : 'none';
+  }
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(function () { t.style.display = 'none'; }, 3000);
+  }
+</script>
+</body>
+</html>
